@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "auto_translate": true,
+  "base_url": "https://api.deepseek.com",
+  "model": "deepseek-flash",
+  "api_key": "",
+  "target_language": "简体中文",
+  "extra_body": {"thinking": {"type": "disabled"}}
+}

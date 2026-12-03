@@ -1,0 +1,9 @@
+.DS_Store
+dist/
+.build/
+*.pkg
+*.sqlite*
+*.pdf
+translation.json
+password.txt
+.env*

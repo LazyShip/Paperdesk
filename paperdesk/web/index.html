@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>阅档 · 私人文献库</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="bar"><div class="shell">
+    <a class="brand" href="/" aria-label="阅档首页"><span class="mark" aria-hidden="true"></span>阅档</a>
+    <div class="bar-actions">
+      <span id="api-status" class="connection">检查翻译配置…</span>
+      <button type="button" id="sign-out" class="sign-out" aria-label="退出文献库">退出</button>
+    </div>
+  </div></header>
+  <main id="workspace" class="shell workspace">
+    <section id="library-hero" class="hero">
+      <h1>私人文献库</h1>
+      <label class="drop" id="drop">
+        <input type="file" id="files" accept="application/pdf,.pdf" multiple>
+        <span class="upload-icon" aria-hidden="true">↑</span>
+        <span><strong>上传 PDF</strong><small>支持拖放或批量选择，每份最多 40 MB</small></span>
+      </label>
+    </section>
+    <p id="notice" class="notice workspace-notice" role="status" tabindex="-1" hidden></p>
+    <section id="library" aria-label="文献列表">
+      <div class="toolbar">
+        <input id="search" type="search" aria-label="搜索文献" placeholder="搜索中外文标题、DOI 或正文" maxlength="160">
+        <select id="tag" aria-label="按标签筛选"><option value="">全部标签</option></select>
+      </div>
+      <div id="results" class="results" aria-live="polite"></div>
+      <nav class="pager" id="pager" aria-label="文献分页" hidden>
+        <button type="button" id="prev">上一页</button><span id="page-number"></span><button type="button" id="next">下一页</button>
+      </nav>
+    </section>
+    <section id="detail" aria-labelledby="paper-title" hidden>
+      <button id="back" class="plain" type="button">← 返回文献库</button>
+      <div class="paper-head">
+        <p id="paper-filename" class="filename"></p>
+        <h2 id="paper-title"></h2>
+        <p id="paper-title-zh" class="translated-title" lang="zh-Hans" hidden></p>
+        <p id="paper-doi" class="doi" hidden></p>
+        <div id="paper-tags" class="tags"></div>
+        <p id="paper-state" class="notice" role="status"></p>
+        <div class="actions">
+          <a id="download-pdf" class="button">下载原件</a>
+          <button id="edit" type="button">编辑资料</button>
+          <button id="identify-title" type="button" hidden>重新识别标题</button>
+          <button id="translate" type="button" class="primary" hidden>开始翻译</button>
+          <button id="retranslate-body" type="button" hidden>重新翻译正文…</button>
+          <button id="retry" type="button" hidden>重试提取</button>
+          <a id="download-translation" class="button" hidden>下载文字译文</a>
+          <button id="delete-paper" class="danger-text" type="button">删除文献…</button>
+        </div>
+      </div>
+      <form id="metadata" class="metadata" hidden>
+        <label>原文标题<input name="title" maxlength="250" required></label>
+        <label>中文标题<input name="title_zh" maxlength="500"></label>
+        <label>DOI<input name="doi" maxlength="240"></label>
+        <label>标签（逗号分隔）<input name="tags" maxlength="500"></label>
+        <div class="actions"><button class="primary" type="submit">保存</button><button type="button" id="cancel-edit">取消</button></div>
+      </form>
+      <section id="reader" class="reader" aria-label="文献阅读" hidden>
+        <div id="reader-nav" class="reader-nav">
+          <div class="reader-tabs" role="group" aria-label="阅读视图">
+            <button type="button" data-mode="source" aria-pressed="true">原版 PDF</button>
+            <button type="button" data-mode="translation" aria-pressed="false">版面译文</button>
+            <button type="button" data-mode="both" aria-pressed="false">对照</button>
+            <button type="button" data-mode="flow" aria-pressed="false">文字译文</button>
+          </div>
+          <button id="reader-copy" class="reader-copy" type="button" aria-live="polite" hidden>复制原文</button>
+        </div>
+        <p id="reader-status" class="reader-status" role="status" hidden></p>
+        <div id="reader-content" class="reader-content" data-reader-mode="source"></div>
+      </section>
+    </section>
+    <noscript>请启用 JavaScript 以使用文献库。</noscript>
+  </main>
+  <dialog id="reader-copy-dialog" class="reader-copy-dialog" aria-labelledby="reader-copy-label">
+    <label id="reader-copy-label" for="reader-copy-text">原文文字</label>
+    <textarea id="reader-copy-text" readonly></textarea>
+    <form method="dialog" class="actions"><button type="submit">关闭</button></form>
+  </dialog>
+  <dialog id="formula-dialog" class="formula-dialog" aria-labelledby="formula-heading">
+    <div class="reader-dialog-header">
+      <h2 id="formula-heading">原公式所在页</h2>
+      <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    </div>
+    <p id="formula-status" role="status"></p>
+    <div id="formula-preview"></div>
+  </dialog>
+  <dialog id="layout-text-dialog" class="layout-text-dialog" aria-labelledby="layout-text-heading">
+    <div class="reader-dialog-header">
+      <h2 id="layout-text-heading">完整译文</h2>
+      <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    </div>
+    <p id="layout-text-content"></p>
+  </dialog>
+  <dialog id="retranslate-dialog" class="confirm-dialog" aria-labelledby="retranslate-heading" aria-describedby="retranslate-title retranslate-scope">
+    <h2 id="retranslate-heading">重新翻译正文？</h2>
+    <p id="retranslate-title" class="confirm-title"></p>
+    <p id="retranslate-scope">按新版规则重译正文，会替换已有译文并产生新的 API 用量。</p>
+    <p id="retranslate-error" class="confirm-error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="cancel-retranslate" type="button" autofocus>取消</button>
+      <button id="confirm-retranslate" class="primary" type="button">重新翻译正文</button>
+    </div>
+  </dialog>
+  <dialog id="delete-dialog" class="confirm-dialog" aria-labelledby="delete-heading" aria-describedby="delete-title delete-scope">
+    <h2 id="delete-heading">删除这篇文献？</h2>
+    <p id="delete-title" class="confirm-title"></p>
+    <p id="delete-scope">库内的原始 PDF 和译文会被永久删除。</p>
+    <p id="delete-error" class="confirm-error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="cancel-delete" type="button" autofocus>取消</button>
+      <button id="confirm-delete" class="danger" type="button">删除文献</button>
+    </div>
+  </dialog>
+</body>
+</html>

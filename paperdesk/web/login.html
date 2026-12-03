@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>阅档</title>
+  <link rel="stylesheet" href="/login.css">
+  <script defer src="/login.js"></script>
+</head>
+<body>
+  <main class="login" aria-labelledby="login-title">
+    <header class="login-brand">
+      <span class="login-mark" aria-hidden="true"><i></i></span>
+      <h1 id="login-title">阅档</h1>
+    </header>
+    <p id="opening" class="opening" role="status" hidden>正在打开文献库…</p>
+    <form id="login-form" method="post" action="/api/session">
+      <label for="password">访问密码</label>
+      <div class="password-row">
+        <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="256" aria-describedby="login-hint login-error" required>
+        <button type="button" id="toggle-password" aria-label="显示密码" aria-controls="password" aria-pressed="false">显示</button>
+      </div>
+      <p id="login-hint" class="hint">在服务器 Mac 上打开阅档，可复制密码。</p>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <button type="submit" id="login-submit" class="submit">进入文献库</button>
+    </form>
+    <noscript><p class="error">请启用 JavaScript 后登录。</p></noscript>
+  </main>
+</body>
+</html>
