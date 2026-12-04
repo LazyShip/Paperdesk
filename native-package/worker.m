@@ -1354,7 +1354,7 @@ BOOL PDClearLibrary(NSError **error) {
 
 BOOL PDBackupLibrary(NSURL *destination, NSError **error) {
     NSURL *directory = destination.URLByDeletingLastPathComponent;
-    BOOL libraryDirectory = [directory.URLByResolvingSymlinksInPath.path isEqualToString:PDDataDirectory().URLByResolvingSymlinksInPath.path];
+    BOOL libraryDirectory = [directory.URLByResolvingSymlinksInPath.path isEqualToString:PDCurrentLibraryFolder().URLByResolvingSymlinksInPath.path];
     NSSet *reserved = [NSSet setWithArray:@[@"library.sqlite3", @"library.sqlite3-wal", @"library.sqlite3-shm"]];
     if (libraryDirectory && [reserved containsObject:destination.lastPathComponent.lowercaseString]) {
         if (error) *error = WorkerError(@"请另外选择备份文件名。");

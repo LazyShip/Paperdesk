@@ -5,6 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 NSURL *PDDataDirectory(void);
 NSURL *PDResourceDirectory(void);
+NSURL * _Nullable PDCurrentLibraryFolder(void);
 BOOL PDStartServer(NSError * _Nullable * _Nullable error);
 NSString * _Nullable PDIssueBrowserTicket(void);
 void PDStartWorkers(void);

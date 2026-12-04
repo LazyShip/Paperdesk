@@ -1,4 +1,9 @@
 #import "app.h"
+#import "location.h"
+
+static NSURL *activeLibraryFolder;
+static BOOL customLibrary;
+NSURL *PDCurrentLibraryFolder(void) { return activeLibraryFolder ?: PDLibraryFolder(PDDataDirectory(), NULL); }
 #import "translation_math.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <arpa/inet.h>
@@ -157,8 +162,8 @@ static void PDLogDB(sqlite3 *db, NSError **error) {
 
 sqlite3 *PDOpenDatabase(NSError **error) {
     sqlite3 *db = NULL;
-    NSURL *url = [PDDataDirectory() URLByAppendingPathComponent:@"library.sqlite3"];
-    if (sqlite3_open_v2(url.fileSystemRepresentation, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK) {
+    NSURL *url = [PDCurrentLibraryFolder() URLByAppendingPathComponent:@"library.sqlite3"];
+    if (!url || sqlite3_open_v2(url.fileSystemRepresentation, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW | (customLibrary ? 0 : SQLITE_OPEN_CREATE), NULL) != SQLITE_OK) {
         PDLogDB(db, error);
         sqlite3_close(db);
         return NULL;
@@ -526,7 +531,7 @@ static NSData *PDRenderPreview(NSNumber *paperID, NSString *page, NSError **erro
         return nil;
     }
     @try {
-        NSURL *database = [PDDataDirectory() URLByAppendingPathComponent:@"library.sqlite3"];
+        NSURL *database = [PDCurrentLibraryFolder() URLByAppendingPathComponent:@"library.sqlite3"];
         NSTask *task = [NSTask new];
         task.executableURL = [PDResourceDirectory() URLByAppendingPathComponent:@"render"];
         task.arguments = @[database.path, paperID.stringValue, page];
@@ -1158,6 +1163,22 @@ BOOL PDStartServer(NSError **error) {
     if (flock(lockFD, LOCK_EX | LOCK_NB) == -1) {
         close(lockFD);
         return PDFail(error, 409, @"此文献库已在运行。若旧版服务仍在运行，请先退出。");
+    }
+    static BOOL moveAttempted;
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    NSUInteger move = [args indexOfObject:@"--move-library"];
+    if (!moveAttempted && move != NSNotFound && move + 1 < args.count) {
+        moveAttempted = YES;
+        NSURL *destination = [NSURL fileURLWithPath:args[move + 1] isDirectory:YES];
+        if (!PDMoveLibrary(directory, destination, error)) { close(lockFD); return NO; }
+    }
+    activeLibraryFolder = PDLibraryFolder(directory, error);
+    if (!activeLibraryFolder) { close(lockFD); return NO; }
+    customLibrary = ![activeLibraryFolder.path isEqualToString:PDCanonicalFolder(directory).path];
+    if (customLibrary && ![NSFileManager.defaultManager fileExistsAtPath:
+            [activeLibraryFolder URLByAppendingPathComponent:@"library.sqlite3"].path]) {
+        close(lockFD);
+        return PDFail(error, 404, @"找不到文献库。请连接保存文献的磁盘，再点重试。");
     }
     if (!PDSetupFiles(error)) { close(lockFD); return NO; }
     int listener = socket(AF_INET, SOCK_STREAM, 0);

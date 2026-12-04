@@ -49,9 +49,9 @@ universal=(-arch arm64 -arch x86_64 "-mmacosx-version-min=$minimum_os")
     "$library_dir/extract.m" "$library_dir/layout_regions.m" "$library_dir/layout_tables.m" "$library_dir/ligatures.m" -lz -o "$resources/extract"
 "${compiler[@]}" "${universal[@]}" -framework AppKit -framework PDFKit -framework CoreGraphics -framework ImageIO -lsqlite3 \
     "$source_dir/render.m" -o "$resources/render"
-"${compiler[@]}" "${universal[@]}" -framework AppKit -lsqlite3 "$source_dir/uninstall.m" -o "$resources/uninstall"
+"${compiler[@]}" "${universal[@]}" -framework AppKit -lsqlite3 "$source_dir/location.m" "$source_dir/uninstall.m" -o "$resources/uninstall"
 "${compiler[@]}" "${universal[@]}" -framework AppKit -framework ServiceManagement -framework Security -framework WebKit -framework UniformTypeIdentifiers -lsqlite3 \
-    "$source_dir/launcher.m" "$source_dir/server.m" "$source_dir/worker.m" "$source_dir/title.m" "$source_dir/metadata_topics.m" "$source_dir/profiles.m" "$source_dir/translation_text.m" "$source_dir/translation_math.m" "$source_dir/table_text.m" -o "$contents/MacOS/$executable"
+    "$source_dir/location.m" "$source_dir/launcher.m" "$source_dir/server.m" "$source_dir/worker.m" "$source_dir/title.m" "$source_dir/metadata_topics.m" "$source_dir/profiles.m" "$source_dir/translation_text.m" "$source_dir/translation_math.m" "$source_dir/table_text.m" -o "$contents/MacOS/$executable"
 /usr/bin/lipo "$resources/extract" -verify_arch arm64 x86_64
 /usr/bin/lipo "$resources/render" -verify_arch arm64 x86_64
 /usr/bin/lipo "$resources/uninstall" -verify_arch arm64 x86_64

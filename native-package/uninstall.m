@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import "location.h"
 #import <errno.h>
 #import <fcntl.h>
 #import <libproc.h>
@@ -241,7 +242,18 @@ static NSString *ResetLocalSettings(NSURL *app, NSURL *data, pid_t pid) {
             for (NSString *name in @[@"translation.json", @"password.txt", @"server.log"]) {
                 if (!RemoveDataFile(directory, name.fileSystemRepresentation)) complete = NO;
             }
-            if (!RemoveEmptyLibrary(directory, data, &removedLibrary)) complete = NO;
+            NSURL *folder = PDLibraryFolder(data, NULL);
+            BOOL custom = folder && ![folder.path isEqualToString:PDCanonicalFolder(data).path];
+            if (custom) {
+                int external = open(folder.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                if (external >= 0) {
+                    struct stat info;
+                    if (fstatat(external, "library.sqlite3", &info, AT_SYMLINK_NOFOLLOW) == 0 &&
+                        !RemoveEmptyLibrary(external, folder, &removedLibrary)) complete = NO;
+                    close(external);
+                }
+                if (removedLibrary && !RemoveDataFile(directory, "library-location")) complete = NO;
+            } else if (folder && !RemoveEmptyLibrary(directory, data, &removedLibrary)) complete = NO;
         }
         if (!RemoveUserSettings()) complete = NO;
         if (removedLibrary && complete) {
@@ -262,9 +274,25 @@ static NSString *Uninstall(NSURL *app, NSURL *data, pid_t pid) {
     int lock = LockData(data, &exists);
     if (lock == -2) return @"资料目录无法安全移除，或有阅档进程正在使用它。App 和资料已保留。";
     @try {
+        NSURL *folder = exists ? PDLibraryFolder(data, NULL) : nil;
+        if (exists && !folder) return @"无法读取文献库位置，请检查后再卸载。";
+        NSURL *external = nil;
+        if (folder && ![folder.path isEqualToString:PDCanonicalFolder(data).path]) {
+            external = [folder URLByAppendingPathComponent:@"library.sqlite3"];
+            if (!PDPrepareLibraryFile(external, NULL)) return @"无法访问所选文件夹中的文献库，请连接磁盘后再卸载。";
+        }
         NSURL *trashedApp = Recycle(app, YES);
         if (!trashedApp) return @"无法把阅档移到废纸篓。本机文献库仍在原位。";
+        NSURL *trashedLibrary = external ? Recycle(external, NO) : nil;
+        if (external && !trashedLibrary) {
+            RestoreApp(trashedApp, app);
+            return @"无法把自选位置的文献库移到废纸篓。";
+        }
         if (exists && !Recycle(data, NO)) {
+            if (trashedLibrary && ![NSFileManager.defaultManager moveItemAtURL:trashedLibrary toURL:external error:NULL]) {
+                RestoreApp(trashedApp, app);
+                return @"卸载未完成。请从废纸篓恢复文献库文件。";
+            }
             if (RestoreApp(trashedApp, app)) return @"无法把本机文献库移到废纸篓。阅档已放回原位，资料仍在原位。";
             return @"阅档已移到废纸篓。本机文献库仍在原位，可以从废纸篓恢复阅档后重试。";
         }

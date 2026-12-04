@@ -3,10 +3,12 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <sys/stat.h>
 
 #import "app.h"
 #import "profiles.h"
+#import "location.h"
 
 static NSString *const FinishedGuideKey = @"DidFinishWelcomeGuide";
 
@@ -66,6 +68,8 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
 @interface PaperdeskController : NSObject <NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @property(nonatomic) NSWindow *window;
 @property(nonatomic) NSWindow *settingsWindow;
+@property(nonatomic) NSURL *selectedFolder;
+@property(nonatomic) NSTextField *locationField;
 @property(nonatomic) NSWindow *libraryWindow;
 @property(nonatomic) WKWebView *libraryWebView;
 @property(nonatomic) NSMapTable<WKDownload *, NSArray<NSURL *> *> *downloadLocations;
@@ -643,7 +647,8 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
 }
 
 - (void)openDataFolder:(id)sender {
-    NSURL *directory = PDDataDirectory();
+    NSURL *directory = PDCurrentLibraryFolder();
+    if (!directory) return;
     if (![NSWorkspace.sharedWorkspace openURL:directory]) {
         [self showWindow:nil];
         [self message:@"资料目录尚未建立。请先启动服务。"];
@@ -806,11 +811,24 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
     [parent makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     self.currentConfig = PDNormalizeTranslationProfiles(self.readConfig);
-    self.settingsWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 500, 414)
+    self.settingsWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 500, 460)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     self.settingsWindow.title = @"设置";
     self.settingsWindow.releasedWhenClosed = NO;
     NSStackView *content = Stack(NSUserInterfaceLayoutOrientationVertical, 11);
+    self.selectedFolder = nil;
+    NSStackView *location = Stack(NSUserInterfaceLayoutOrientationHorizontal, 8);
+    [location addArrangedSubview:[NSTextField labelWithString:@"文献库保存位置"]];
+    NSString *path = PDCurrentLibraryFolder().path ?: @"位置不可用";
+    self.locationField = [NSTextField labelWithString:path.stringByAbbreviatingWithTildeInPath];
+    self.locationField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.locationField.toolTip = path;
+    [self.locationField.widthAnchor constraintEqualToConstant:240].active = YES;
+    [location addArrangedSubview:self.locationField];
+    NSButton *chooseFolder = [self button:@"选择文件夹…" action:@selector(chooseLibraryFolder:)];
+    chooseFolder.enabled = self.running;
+    [location addArrangedSubview:chooseFolder];
+    [content addArrangedSubview:location];
     NSStackView *profiles = Stack(NSUserInterfaceLayoutOrientationHorizontal, 10);
     NSTextField *profileLabel = [NSTextField labelWithString:@"翻译方案"];
     [profileLabel.widthAnchor constraintEqualToConstant:78].active = YES;
@@ -869,6 +887,25 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
     InstallStack(self.settingsWindow.contentView, content, 24);
     [self loadSettingsFields];
     [parent beginSheet:self.settingsWindow completionHandler:nil];
+}
+
+- (void)chooseLibraryFolder:(id)sender {
+    if (self.clearingLibrary) return;
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = NO;
+    panel.canChooseDirectories = YES;
+    panel.canCreateDirectories = YES;
+    panel.directoryURL = self.selectedFolder ?: PDCurrentLibraryFolder();
+    panel.prompt = @"选择";
+    [panel beginSheetModalForWindow:self.settingsWindow completionHandler:^(NSModalResponse response) {
+        if (response != NSModalResponseOK) return;
+        NSURL *folder = PDCanonicalFolder(panel.URL);
+        self.selectedFolder = [folder.path isEqualToString:PDCurrentLibraryFolder().path] ? nil : folder;
+        self.locationField.stringValue = folder.path.stringByAbbreviatingWithTildeInPath;
+        self.locationField.toolTip = folder.path;
+        self.settingsFeedback.stringValue = @"保存后阅档会重新打开，已有文献和译文会一起迁移。";
+        self.settingsFeedback.hidden = !self.selectedFolder;
+    }];
 }
 
 - (void)loadSettingsFields {
@@ -985,7 +1022,7 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
 
 - (void)showSettingError:(NSString *)message {
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"无法保存翻译设置";
+    alert.messageText = @"无法保存设置";
     alert.informativeText = message;
     [alert addButtonWithTitle:@"好"];
     [alert beginSheetModalForWindow:self.settingsWindow completionHandler:nil];
@@ -1126,6 +1163,10 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
 
 - (void)saveSettings:(id)sender {
     if (self.clearingLibrary) return;
+    if (self.selectedFolder && (self.backingUp || self.downloadLocations.count)) {
+        [self showSettingError:@"请等备份和下载完成后再迁移。"];
+        return;
+    }
     [self.settingsWindow makeFirstResponder:nil];
     BOOL enabled = self.enabledField.state == NSControlStateValueOn;
     NSString *base = Trim(self.baseField.stringValue);
@@ -1187,8 +1228,14 @@ static void InstallStack(NSView *container, NSStackView *stack, CGFloat margin) 
             sqlite3_close(db);
         }
     }
+    if (self.selectedFolder) {
+        const char *app = NSBundle.mainBundle.executableURL.fileSystemRepresentation;
+        execl(app, app, "--move-library", self.selectedFolder.fileSystemRepresentation, (char *)NULL);
+        [self showSettingError:@"无法重新打开阅档，文献库仍在原位置。"];
+        return;
+    }
     [self closeSettings:nil];
-    [self message:@"翻译设置已保存。"];
+    [self message:@"设置已保存。"];
 }
 
 @end
